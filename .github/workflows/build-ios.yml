@@ -1,0 +1,36 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Add iOS platform (repo has no ios/ folder)
+        run: flutter create --platforms=ios --project-name gymgen --org app.gymgen .
+
+      - run: flutter pub get
+
+      - name: Build (unsigned)
+        run: flutter build ios --release --no-codesign --dart-define=DEMO=true
+
+      - name: Package IPA
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          cd dist && zip -qry GymGen-demo-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GymGen-demo-ipa
+          path: dist/GymGen-demo-unsigned.ipa

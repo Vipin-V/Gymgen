@@ -1,12 +1,17 @@
+import 'support/seed.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymgen/models/models.dart';
 import 'package:gymgen/state/app_state.dart';
 
 void main() {
   final now = DateTime(2026, 12, 3, 18);
-  AppState as(Role r, {String gym = 'iron'}) => AppState(demo: true, clock: () => now)..enter(r, gym: gym);
+  AppState as(Role r, {String gym = 'iron'}) => AppState(demo: true, fixture: demoFixture, clock: () => now)..enter(r, gym: gym);
   String dump(AppState s) => [
-    for (final p in s.people) p.toJson(), for (final n in s.news) n.toJson(), for (final p in s.payments) p.toJson(), for (final c in s.crews) c.toJson(),
+    for (final p in s.people) p.toJson(),
+    for (final n in s.news) n.toJson(),
+    for (final p in s.payments) p.toJson(),
+    for (final c in s.crews) c.toJson(),
     for (final g in s.gyms) g.status,
   ].toString();
 
@@ -21,7 +26,9 @@ void main() {
     'broadcast': (s, p) => s.broadcast('a', 'b', 'Everyone', true),
     'pay for someone else': (s, p) => s.pay(p, 'Cash'),
     'check in someone else': (s, p) => s.checkIn(p),
-    'setGymStatus': (s, p) => s.setGymStatus(GymStatus.readOnly),
+    'remove someone': (s, p) => s.removePerson(p),
+    'ban instants': (s, p) => s.banInstants(p, now.add(const Duration(days: 7))),
+    'unban instants': (s, p) => s.unbanInstants(p),
   };
 
   for (final e in ownerOnly.entries) {
@@ -36,7 +43,13 @@ void main() {
 
   test('an owner cannot change another gym', () {
     final s = as(Role.owner, gym: 'pulse'), before = dump(s), p = s.person('a3');
-    s..setPlan(p, 'Monthly')..setTrainer(p, true)..assign(p, 'bt')..pay(p, 'Cash')..checkIn(p)..approve(s.person('r1'), true);
+    s
+      ..setPlan(p, 'Monthly')
+      ..setTrainer(p, true)
+      ..assign(p, 'bt')
+      ..pay(p, 'Cash')
+      ..checkIn(p)
+      ..approve(s.person('r1'), true);
     expect(dump(s), before);
   });
   test('a member cannot mark their own fee as paid in cash', () {
@@ -45,7 +58,7 @@ void main() {
     expect(dump(s), before);
   });
   test('a trainer can only write notes for their own clients', () {
-    final s = as(Role.trainer)..setNote(AppState(demo: true, clock: () => now).person('a1'), 'x');
+    final s = as(Role.trainer)..setNote(AppState(demo: true, fixture: demoFixture, clock: () => now).person('a1'), 'x');
     s.setNote(s.person('a4'), 'not my client');
     expect(s.person('a4').note, '');
     s.setNote(s.person('a1'), 'mine');
@@ -58,9 +71,9 @@ void main() {
     expect(s.addCrew('Mixed', ['b1']), isNull);
   });
   test('a person who is not accepted yet cannot act', () {
-    final s = AppState(demo: true, clock: () => now);
+    final s = AppState(demo: true, fixture: demoFixture, clock: () => now);
     s.join(s.gyms.first, 'New One', '9000000000', 99);
-    expect(s.me.goals.values.single, 5);
+    expect(s.me.goals.values.single, 6, reason: 'capped at the gym open days, Ironyard closes Sundays');
     expect(s.checkIn(s.me), isFalse);
     expect(s.addCrew('Mine', ['a1']), isNull);
   });
@@ -71,7 +84,10 @@ void main() {
     expect(clean('💪' * 5, 2), '💪💪');
   });
   test('shop quantities are limited and unknown products ignored', () {
-    final s = as(Role.member)..addToCart('p1', 999)..addToCart('nope')..addToCart('w1', -5);
+    final s = as(Role.member)
+      ..addToCart('p1', 999)
+      ..addToCart('nope')
+      ..addToCart('w1', -5);
     expect(s.cart, {'p1': 20});
   });
   test('without the demo switch there is no sample data and no role bypass', () {
